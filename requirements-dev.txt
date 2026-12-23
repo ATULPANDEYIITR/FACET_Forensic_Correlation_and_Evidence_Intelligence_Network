@@ -1,0 +1,2 @@
+# Optional development linter; runtime and tests use only the Python standard library.
+ruff==0.17.8

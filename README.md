@@ -1,1 +1,161 @@
-# FACET_Forensic_Correlation_and_Evidence_Intelligence_Network
+# FACET - Forensic Correlation and Evidence Intelligence Network
+
+FACET is a local command-line tool for validating structured evidence inventories, optionally verifying source-artifact SHA-256 digests, and producing case-scoped correlation graphs. It uses Python 3.11+ and the standard library. No database, cloud service, API key, or runtime dependency is required.
+
+> **Forensic limitation:** A correlation is an investigative lead, not proof of identity, intent, causation, authenticity, or guilt. Preserve original evidence and independently validate findings before operational or legal use.
+
+## Features
+
+- Strict CSV inventory validation with unique evidence identifiers and bounded input size.
+- UTC-aware timestamp validation, SHA-256 format checks, and confidence range checks.
+- Observable normalization for email, IP, domain, phone, hash, username, URL, and generic values.
+- Case isolation: records from different cases are never correlated.
+- Deterministic exact-match correlation with a configurable heuristic score threshold.
+- Optional SHA-256 verification of referenced artifact bytes.
+- Artifact path confinement, symbolic-link traversal rejection, and streaming hashing.
+- Atomic, versioned JSON output suitable for downstream graph tooling.
+- Local-only operation with no external network calls.
+
+## Requirements
+
+- Python 3.11 or newer.
+- No runtime third-party packages.
+
+## Installation
+
+Run from the repository root:
+
+    python -m venv .venv
+
+Activate the environment:
+
+    # Linux/macOS
+    source .venv/bin/activate
+
+    # Windows PowerShell
+    .\.venv\Scripts\Activate.ps1
+
+Install the package in editable mode:
+
+    python -m pip install --upgrade pip
+    python -m pip install -e .
+
+The package exposes the facet command. Without installation, use python -m facet or python main.py from the repository root.
+
+## Quick start
+
+Validate the included synthetic example:
+
+    python -m facet validate --input examples/sample_evidence.csv
+
+Generate a JSON evidence graph:
+
+    python -m facet analyze --input examples/sample_evidence.csv --output reports/sample-report.json
+
+Require a minimum correlation score:
+
+    python -m facet analyze --input examples/sample_evidence.csv --output reports/sample-report.json --min-score 0.80
+
+Calculate an artifact digest:
+
+    python -m facet hash path/to/artifact.bin
+
+Verify all artifact bytes referenced by the inventory:
+
+    python -m facet validate --input path/to/evidence.csv --verify-artifacts --artifact-root path/to/evidence-root
+
+When --artifact-root is omitted, relative artifact paths are resolved beneath the inventory's directory. Artifact paths must be relative and may not traverse symbolic links or escape the root.
+
+## Evidence CSV schema
+
+The header must include these columns in any order:
+
+| Column | Required | Meaning |
+|---|---:|---|
+| evidence_id | Yes | Unique identifier for one evidence record. |
+| case_id | Yes | Case boundary. Correlations never cross this value. |
+| source | Yes | Source system, custodian, or collection reference. |
+| artifact_type | Yes | Artifact category, such as endpoint-log or message-header. |
+| observable_type | Yes | One of email, ip, domain, phone, hash, username, url, or generic. |
+| observable_value | Yes | Original observable value. |
+| observed_at_utc | Yes | ISO 8601 timestamp with timezone, preferably Z. |
+| sha256 | Yes | 64-character hexadecimal SHA-256 digest of the source artifact. |
+| confidence | Yes | Source confidence from 0 through 1, inclusive. |
+| artifact_path | No | Relative path to artifact bytes for optional hash verification. |
+
+Each row represents one evidence item and one observable. Evidence IDs must be unique. Keep actual case data and artifacts outside the source repository. The sample file in examples contains synthetic, non-operational values.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| facet validate --input FILE | Validate inventory structure and fields. |
+| facet validate --input FILE --verify-artifacts | Also verify every referenced artifact digest. |
+| facet analyze --input FILE --output FILE | Generate the evidence graph JSON report. |
+| facet analyze ... --min-score 0.75 | Filter edges below the heuristic score threshold. |
+| facet hash FILE | Print the file's SHA-256 digest. |
+| facet --version | Print the installed version. |
+
+Exit codes: 0 means success, 2 means invalid inventory or analysis input, 3 means an artifact or output operation failed, and 130 means interrupted by the user.
+
+## Correlation model
+
+FACET creates an edge only when two distinct evidence records in the **same case** share the same normalized observable type and value. The score is the geometric mean of the two input confidence values. It is used only to rank leads. The score is not a probability and must not be interpreted as proof of common identity, authorship, intent, or causation.
+
+## Report format
+
+The JSON report contains:
+
+- schema_version and generated_at_utc.
+- A disclaimer describing interpretive limits.
+- summary counts for cases, evidence, correlations, and verified artifacts.
+- evidence records, including whether artifact verification was requested and completed.
+- correlations containing case-scoped evidence pairs, matching observable keys, and heuristic scores.
+
+Reports are written atomically. FACET refuses to overwrite the input CSV.
+
+## Tests and quality checks
+
+Run the complete test suite with Python's built-in test runner:
+
+    python -m unittest discover -v
+
+Run bytecode compilation:
+
+    python -m compileall -q facet main.py tests
+
+Optional linting:
+
+    python -m pip install -r requirements-dev.txt
+    ruff check .
+
+GitHub Actions runs the automated tests, Ruff linting, and compile check on Python 3.11, 3.12, and 3.13 for pushes and pull requests to main.
+
+## Configuration
+
+FACET has no environment variables, secrets, network endpoints, or database credentials. The .env.example file indicates that no environment configuration is required. Input, output, artifact root, and score threshold are supplied as command-line arguments.
+
+## Architecture
+
+See docs/architecture.md for processing stages, data boundaries, correlation scoring, and known limitations. See PLAN.md for the implementation checklist and CHANGELOG.md for release notes.
+
+## Security and operational handling
+
+- Do not commit case evidence, source artifacts, generated reports, local environment files, or credentials.
+- Use a controlled, access-restricted evidence root for artifact verification.
+- Preserve original artifacts; FACET reads but does not alter them.
+- Validate acquisition and chain-of-custody records using your organization's approved forensic procedures.
+- Treat report correlations as leads requiring independent confirmation.
+
+## Troubleshooting
+
+- **Unsupported observable type:** use one of the eight documented values or generic.
+- **Timestamp rejected:** add an explicit UTC offset, for example 2026-10-01T09:15:00Z.
+- **SHA-256 mismatch:** recalculate the source artifact digest and investigate any discrepancy. Do not silently replace evidence values.
+- **Artifact path rejected:** use a relative path contained beneath --artifact-root; symbolic links and parent traversal are rejected.
+- **No correlations returned:** the inventory may not contain exact observable matches within the same case, or --min-score may be too high.
+- **Output directory missing:** create the report directory before running analyze.
+
+## License
+
+No license was present in the starter repository. This implementation does not add or change a repository license. Obtain permission from the repository owner before redistributing the project.

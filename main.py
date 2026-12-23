@@ -1,10 +1,7 @@
-"""
-FACET_Forensic_Correlation_and_Evidence_Intelligence_Network
-"""
+"""Compatibility entry point for running FACET from a source checkout."""
 
-def main():
-    print("Project initialized successfully.")
+from facet.cli import main
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
