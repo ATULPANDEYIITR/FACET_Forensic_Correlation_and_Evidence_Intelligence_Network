@@ -13,6 +13,10 @@ FACET is a local, dependency-free command-line tool for validating structured fo
 5. **Correlation** groups records by (case_id, observable_type, normalized_observable) and links distinct evidence identifiers within the same case only.
 6. **Reporting** writes a versioned JSON graph atomically, with evidence, correlation edges, counts, verification statuses, limitations, engine version, algorithm identifiers, minimum score, and the SHA-256 of the exact inventory byte snapshot that was parsed.
 
+## Standalone artifact hashing
+
+The `facet hash` command opens the requested path without following a final symbolic link where the operating system supports a no-follow flag. It uses non-blocking open flags where available, checks the opened descriptor with `fstat`, and hashes only regular files. This prevents a named pipe or device from being treated as a normal artifact and avoids loading large files into memory. On platforms without no-follow support, FACET performs a symbolic-link check before opening; platform-specific filesystem protections still apply.
+
 ## Correlation score
 
 For records A and B, FACET calculates sqrt(confidence_A * confidence_B). This is a ranking heuristic that carries forward the supplied source confidence values. It is not a calibrated probability, statistical likelihood ratio, or proof that the evidence records share a source, person, device, or event.

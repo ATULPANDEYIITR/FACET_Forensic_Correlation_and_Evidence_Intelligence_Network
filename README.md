@@ -1,6 +1,6 @@
 # FACET - Forensic Correlation and Evidence Intelligence Network
 
-FACET 1.2.0 is a local command-line tool for validating structured evidence inventories, optionally verifying source-artifact SHA-256 digests, and producing case-scoped correlation graphs. It uses Python 3.11+ and the standard library. No database, cloud service, API key, or runtime dependency is required.
+FACET 1.2.1 is a local command-line tool for validating structured evidence inventories, optionally verifying source-artifact SHA-256 digests, and producing case-scoped correlation graphs. It uses Python 3.11+ and the standard library. No database, cloud service, API key, or runtime dependency is required.
 
 > **Forensic limitation:** A correlation is an investigative lead, not proof of identity, intent, causation, authenticity, or guilt. Preserve original evidence and independently validate findings before operational or legal use.
 
@@ -12,6 +12,7 @@ FACET 1.2.0 is a local command-line tool for validating structured evidence inve
 - Case isolation: records from different cases are never correlated.
 - Deterministic exact-match correlation with a configurable heuristic score threshold.
 - Optional SHA-256 verification of referenced artifact bytes.
+- Standalone hashing rejects symbolic links and special files, and streams regular files through checked descriptors.
 - Artifact path confinement, no-follow file opens on POSIX, symbolic-link traversal rejection, and streaming hashing.
 - Report provenance with the exact parsed inventory byte-snapshot SHA-256, engine version, normalization policy, correlation method, and score threshold.
 - Conservative matching rules that preserve case where source-system semantics may be case-sensitive.
@@ -75,6 +76,8 @@ Calculate an artifact digest:
 ~~~bash
 python -m facet hash path/to/artifact.bin
 ~~~
+
+The hash command accepts regular files only. It rejects symbolic links and special files such as named pipes; file bytes are streamed rather than loaded into memory.
 
 Verify all artifact bytes referenced by the inventory:
 

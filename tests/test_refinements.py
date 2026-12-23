@@ -9,13 +9,14 @@ from dataclasses import replace
 from pathlib import Path
 
 from facet.correlation import build_report, correlate
-from facet.errors import InputValidationError
+from facet.errors import ArtifactVerificationError, InputValidationError
 from facet.models import EvidenceRecord
 from facet.validation import (
     load_inventory,
     load_inventory_with_digest,
     normalize_observable,
     parse_timestamp,
+    sha256_file,
 )
 
 HEADER = [
@@ -155,6 +156,48 @@ class CorrelationBoundaryTests(unittest.TestCase):
         self.assertEqual(report["summary"]["verified_artifact_count"], 1)
         self.assertEqual(report["schema_version"], "1.2")
         self.assertEqual(report["analysis"]["normalization_method"], "typed_conservative_case_sensitive_v2")
+
+
+class StandaloneHashSafetyTests(unittest.TestCase):
+    def test_regular_file_hash_is_correct(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "artifact.bin"
+            artifact.write_bytes(b"FACET hash safety")
+            self.assertEqual(
+                sha256_file(artifact),
+                hashlib.sha256(b"FACET hash safety").hexdigest(),
+            )
+
+    def test_symbolic_link_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "target.bin"
+            target.write_bytes(b"target bytes")
+            link = Path(directory) / "link.bin"
+            try:
+                link.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("symbolic links are unavailable on this platform")
+            with self.assertRaisesRegex(ArtifactVerificationError, "symbolic link"):
+                sha256_file(link)
+
+    def test_directory_is_rejected_as_non_regular(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ArtifactVerificationError, "not a regular file"):
+                sha256_file(Path(directory))
+
+    def test_named_pipe_is_rejected_without_blocking(self) -> None:
+        if not (hasattr(os, "mkfifo") and os.name == "posix"):
+            self.skipTest("named pipes are POSIX-only")
+        with tempfile.TemporaryDirectory() as directory:
+            pipe = Path(directory) / "artifact.pipe"
+            os.mkfifo(pipe)
+            with self.assertRaisesRegex(ArtifactVerificationError, "not a regular file"):
+                sha256_file(pipe)
+
+    def test_missing_file_is_reported_as_operation_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ArtifactVerificationError, "cannot safely read artifact"):
+                sha256_file(Path(directory) / "missing.bin")
 
 
 if __name__ == "__main__":

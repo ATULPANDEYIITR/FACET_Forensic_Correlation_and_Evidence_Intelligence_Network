@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 - 2026-12-23
+
+- Harden standalone file hashing with no-follow and non-blocking opens where supported.
+- Reject symbolic links and non-regular files in the `facet hash` command; stream regular-file bytes through a checked descriptor.
+- Add regression tests for symbolic links, directories, missing files, and named pipes.
+
 ## 1.2.0 - 2026-12-23
 
 - Bind the input inventory SHA-256 digest to the exact byte snapshot parsed by FACET.

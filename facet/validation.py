@@ -293,14 +293,36 @@ def load_inventory(csv_path: Path) -> list[EvidenceRecord]:
 
 
 def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
+    """Hash a regular file without following a symbolic link or blocking on special files."""
+    requested_path = path.expanduser().absolute()
+    if requested_path.is_symlink():
+        raise ArtifactVerificationError(f"artifact must not be a symbolic link: {requested_path}")
+
+    flags = os.O_RDONLY
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_NONBLOCK"):
+        flags |= os.O_NONBLOCK
+    if hasattr(os, "O_CLOEXEC"):
+        flags |= os.O_CLOEXEC
+
+    file_descriptor: int | None = None
     try:
-        with path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
+        file_descriptor = os.open(requested_path, flags)
+        file_info = os.fstat(file_descriptor)
+        if not stat.S_ISREG(file_info.st_mode):
+            raise ArtifactVerificationError(f"artifact is not a regular file: {requested_path}")
+        descriptor, file_descriptor = file_descriptor, None
+        return _sha256_open_file_descriptor(descriptor)
+    except ArtifactVerificationError:
+        raise
     except OSError as exc:
-        raise ArtifactVerificationError(f"cannot read artifact '{path}': {exc}") from exc
-    return digest.hexdigest()
+        raise ArtifactVerificationError(f"cannot safely read artifact '{requested_path}': {exc}") from exc
+    finally:
+        if file_descriptor is not None:
+            os.close(file_descriptor)
 
 
 def _sha256_open_file_descriptor(file_descriptor: int) -> str:
