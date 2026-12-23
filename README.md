@@ -1,6 +1,6 @@
 # FACET - Forensic Correlation and Evidence Intelligence Network
 
-FACET is a local command-line tool for validating structured evidence inventories, optionally verifying source-artifact SHA-256 digests, and producing case-scoped correlation graphs. It uses Python 3.11+ and the standard library. No database, cloud service, API key, or runtime dependency is required.
+FACET 1.1.0 is a local command-line tool for validating structured evidence inventories, optionally verifying source-artifact SHA-256 digests, and producing case-scoped correlation graphs. It uses Python 3.11+ and the standard library. No database, cloud service, API key, or runtime dependency is required.
 
 > **Forensic limitation:** A correlation is an investigative lead, not proof of identity, intent, causation, authenticity, or guilt. Preserve original evidence and independently validate findings before operational or legal use.
 
@@ -12,7 +12,8 @@ FACET is a local command-line tool for validating structured evidence inventorie
 - Case isolation: records from different cases are never correlated.
 - Deterministic exact-match correlation with a configurable heuristic score threshold.
 - Optional SHA-256 verification of referenced artifact bytes.
-- Artifact path confinement, symbolic-link traversal rejection, and streaming hashing.
+- Artifact path confinement, no-follow file opens on POSIX, symbolic-link traversal rejection, and streaming hashing.
+- Report provenance with source-inventory SHA-256, engine version, correlation method, and score threshold.
 - Atomic, versioned JSON output suitable for downstream graph tooling.
 - Local-only operation with no external network calls.
 
@@ -25,20 +26,26 @@ FACET is a local command-line tool for validating structured evidence inventorie
 
 Run from the repository root:
 
-    python -m venv .venv
+~~~bash
+python -m venv .venv
+~~~
 
 Activate the environment:
 
-    # Linux/macOS
-    source .venv/bin/activate
+~~~bash
+# Linux/macOS
+source .venv/bin/activate
 
-    # Windows PowerShell
-    .\.venv\Scripts\Activate.ps1
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+~~~
 
 Install the package in editable mode:
 
-    python -m pip install --upgrade pip
-    python -m pip install -e .
+~~~bash
+python -m pip install --upgrade pip
+python -m pip install -e .
+~~~
 
 The package exposes the facet command. Without installation, use python -m facet or python main.py from the repository root.
 
@@ -46,29 +53,39 @@ The package exposes the facet command. Without installation, use python -m facet
 
 Validate the included synthetic example:
 
-    python -m facet validate --input examples/sample_evidence.csv
+~~~bash
+python -m facet validate --input examples/sample_evidence.csv
+~~~
 
 Generate a JSON evidence graph:
 
-    python -m facet analyze --input examples/sample_evidence.csv --output reports/sample-report.json
+~~~bash
+python -m facet analyze --input examples/sample_evidence.csv --output reports/sample-report.json
+~~~
 
 Require a minimum correlation score:
 
-    python -m facet analyze --input examples/sample_evidence.csv --output reports/sample-report.json --min-score 0.80
+~~~bash
+python -m facet analyze --input examples/sample_evidence.csv --output reports/sample-report.json --min-score 0.80
+~~~
 
 Calculate an artifact digest:
 
-    python -m facet hash path/to/artifact.bin
+~~~bash
+python -m facet hash path/to/artifact.bin
+~~~
 
 Verify all artifact bytes referenced by the inventory:
 
-    python -m facet validate --input path/to/evidence.csv --verify-artifacts --artifact-root path/to/evidence-root
+~~~bash
+python -m facet validate --input path/to/evidence.csv --verify-artifacts --artifact-root path/to/evidence-root
+~~~
 
-When --artifact-root is omitted, relative artifact paths are resolved beneath the inventory's directory. Artifact paths must be relative and may not traverse symbolic links or escape the root.
+When --artifact-root is omitted, relative artifact paths are resolved beneath the inventory's directory. Artifact paths must use relative forward-slash paths and may not traverse symbolic links or escape the root. On POSIX, FACET opens path components relative to trusted directory descriptors with no-follow flags and rejects special files such as named pipes.
 
 ## Evidence CSV schema
 
-The header must include these columns in any order:
+The header must include these columns in any order. Timestamps must use RFC 3339 with seconds and an explicit timezone, for example 2026-10-01T09:15:00Z. Confidence values must be finite numbers between 0 and 1:
 
 | Column | Required | Meaning |
 |---|---:|---|
@@ -78,7 +95,7 @@ The header must include these columns in any order:
 | artifact_type | Yes | Artifact category, such as endpoint-log or message-header. |
 | observable_type | Yes | One of email, ip, domain, phone, hash, username, url, or generic. |
 | observable_value | Yes | Original observable value. |
-| observed_at_utc | Yes | ISO 8601 timestamp with timezone, preferably Z. |
+| observed_at_utc | Yes | RFC 3339 timestamp with timezone, preferably Z. |
 | sha256 | Yes | 64-character hexadecimal SHA-256 digest of the source artifact. |
 | confidence | Yes | Source confidence from 0 through 1, inclusive. |
 | artifact_path | No | Relative path to artifact bytes for optional hash verification. |
@@ -100,12 +117,13 @@ Exit codes: 0 means success, 2 means invalid inventory or analysis input, 3 mean
 
 ## Correlation model
 
-FACET creates an edge only when two distinct evidence records in the **same case** share the same normalized observable type and value. The score is the geometric mean of the two input confidence values. It is used only to rank leads. The score is not a probability and must not be interpreted as proof of common identity, authorship, intent, or causation.
+FACET creates an edge only when two distinct evidence records in the same case share the same normalized observable type and value. The score is the geometric mean of the two input confidence values. It is used only to rank leads. The score is not a probability and must not be interpreted as proof of common identity, authorship, intent, or causation.
 
 ## Report format
 
 The JSON report contains:
 
+- analysis metadata with FACET engine version, exact-match correlation method, scoring method, minimum score, and SHA-256 of the input CSV.
 - schema_version and generated_at_utc.
 - A disclaimer describing interpretive limits.
 - summary counts for cases, evidence, correlations, and verified artifacts.
@@ -118,26 +136,32 @@ Reports are written atomically. FACET refuses to overwrite the input CSV.
 
 Run the complete test suite with Python's built-in test runner:
 
-    python -m unittest discover -v
+~~~bash
+python -m unittest discover -v
+~~~
 
 Run bytecode compilation:
 
-    python -m compileall -q facet main.py tests
+~~~bash
+python -m compileall -q facet main.py tests
+~~~
 
 Optional linting:
 
-    python -m pip install -r requirements-dev.txt
-    ruff check .
+~~~bash
+python -m pip install -r requirements-dev.txt
+ruff check .
+~~~
 
-GitHub Actions runs the automated tests, Ruff linting, and compile check on Python 3.11, 3.12, and 3.13 for pushes and pull requests to main.
+GitHub Actions runs automated tests, Ruff linting, and compile checks on Python 3.11, 3.12, and 3.13 for pushes and pull requests to main.
 
 ## Configuration
 
-FACET has no environment variables, secrets, network endpoints, or database credentials. The .env.example file indicates that no environment configuration is required. Input, output, artifact root, and score threshold are supplied as command-line arguments.
+FACET has no environment variables, secrets, network endpoints, or database credentials. The .env.example file is retained as an explicit indication that no environment configuration is required. Input, output, artifact root, and score threshold are supplied as command-line arguments.
 
 ## Architecture
 
-See docs/architecture.md for processing stages, data boundaries, correlation scoring, and known limitations. See PLAN.md for the implementation checklist and CHANGELOG.md for release notes.
+See docs/architecture.md for processing stages, data boundaries, correlation scoring, artifact verification safeguards, report provenance, and known limitations. See PLAN.md for the implementation checklist and CHANGELOG.md for release notes.
 
 ## Security and operational handling
 

@@ -66,7 +66,14 @@ def run(args: argparse.Namespace) -> int:
         return EXIT_SUCCESS
 
     edges = correlate(records, args.min_score)
-    report = build_report(records, edges, verification)
+    inventory_digest = sha256_file(args.input.expanduser())
+    report = build_report(
+        records,
+        edges,
+        verification,
+        min_score=args.min_score,
+        input_inventory_sha256=inventory_digest,
+    )
     write_json_report(args.output, report, input_path=args.input)
     print(json.dumps({
         "status": "complete",

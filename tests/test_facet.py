@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import csv
+from dataclasses import replace
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -77,6 +79,14 @@ class NormalizationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize_observable("username", "@@@")
 
+    def test_rejects_multiple_username_prefixes(self) -> None:
+        with self.assertRaises(ValueError):
+            normalize_observable("username", "@@analyst")
+
+    def test_phone_normalization_requires_ascii_digits(self) -> None:
+        with self.assertRaisesRegex(ValueError, "ASCII digits"):
+            normalize_observable("phone", "१२३४५६७८९०")
+
 
 class InventoryTests(unittest.TestCase):
     def test_loads_and_normalizes_inventory(self) -> None:
@@ -99,7 +109,7 @@ class InventoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             inventory = Path(directory) / "evidence.csv"
             write_inventory(inventory, [row("E-1", observed_at_utc="2026-10-01T09:15:00")])
-            with self.assertRaisesRegex(InputValidationError, "timezone"):
+            with self.assertRaisesRegex(InputValidationError, "RFC 3339"):
                 load_inventory(inventory)
 
     def test_confidence_range_is_enforced(self) -> None:
@@ -121,6 +131,29 @@ class InventoryTests(unittest.TestCase):
             inventory = Path(directory) / "evidence.csv"
             write_inventory(inventory, [row("E-1", source='sensor, "north"')])
             self.assertEqual(load_inventory(inventory)[0].source, 'sensor, "north"')
+
+    def test_non_finite_confidence_is_rejected(self) -> None:
+        for value in ("nan", "inf", "-inf"):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as directory:
+                inventory = Path(directory) / "evidence.csv"
+                write_inventory(inventory, [row("E-1", confidence=value)])
+                with self.assertRaisesRegex(InputValidationError, "finite number"):
+                    load_inventory(inventory)
+
+    def test_empty_header_name_is_rejected_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            inventory = Path(directory) / "evidence.csv"
+            inventory.write_text(",".join(HEADER) + ",\n", encoding="utf-8")
+            with self.assertRaisesRegex(InputValidationError, "empty column name"):
+                load_inventory(inventory)
+
+    def test_timestamp_must_be_rfc3339(self) -> None:
+        for value in ("2026-10-01", "2026-10-01 09:15:00Z", "2026-10-01T09:15Z"):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as directory:
+                inventory = Path(directory) / "evidence.csv"
+                write_inventory(inventory, [row("E-1", observed_at_utc=value)])
+                with self.assertRaisesRegex(InputValidationError, "RFC 3339"):
+                    load_inventory(inventory)
 
 
 class CorrelationTests(unittest.TestCase):
@@ -147,6 +180,17 @@ class CorrelationTests(unittest.TestCase):
             records = self._records(directory)
             self.assertEqual(correlate(records, min_score=0.91), [])
 
+    def test_non_finite_score_threshold_is_rejected(self) -> None:
+        with self.assertRaisesRegex(InputValidationError, "finite number"):
+            correlate([], min_score=float("nan"))
+
+    def test_non_finite_record_confidence_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            records = self._records(directory)
+            invalid = [replace(records[0], confidence=float("nan")), *records[1:]]
+            with self.assertRaisesRegex(InputValidationError, "confidence must be a finite number"):
+                correlate(invalid)
+
     def test_case_partition_prevents_cross_case_links(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             inventory = Path(directory) / "evidence.csv"
@@ -159,6 +203,8 @@ class CorrelationTests(unittest.TestCase):
             report = build_report(records, correlate(records))
             self.assertEqual(report["summary"]["evidence_count"], 4)
             self.assertEqual(report["summary"]["correlation_count"], 1)
+            self.assertEqual(report["schema_version"], "1.1")
+            self.assertEqual(report["analysis"]["correlation_method"], "exact_normalized_observable_within_case")
             self.assertIn("do not establish identity", report["disclaimer"])
 
 
@@ -200,6 +246,61 @@ class ArtifactTests(unittest.TestCase):
             with self.assertRaisesRegex(ArtifactVerificationError, "no artifact_path"):
                 verify_artifacts(load_inventory(inventory), inventory)
 
+    def test_rejects_windows_absolute_artifact_path_on_all_platforms(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            inventory = Path(directory) / "evidence.csv"
+            write_inventory(inventory, [row("E-1", artifact_path=r"C:\evidence\artifact.bin")])
+            with self.assertRaisesRegex(ArtifactVerificationError, "relative path"):
+                verify_artifacts(load_inventory(inventory), inventory)
+
+    def test_rejects_backslash_separated_path(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            inventory = Path(directory) / "evidence.csv"
+            write_inventory(inventory, [row("E-1", artifact_path=r"folder\artifact.bin")])
+            with self.assertRaisesRegex(ArtifactVerificationError, "forward slashes"):
+                verify_artifacts(load_inventory(inventory), inventory)
+
+    def test_verifies_nested_artifact(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            nested = root / "collected" / "endpoint"
+            nested.mkdir(parents=True)
+            artifact = nested / "artifact.bin"
+            artifact.write_bytes(b"nested forensic artifact")
+            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            inventory = root / "evidence.csv"
+            write_inventory(inventory, [row("E-1", sha256=digest, artifact_path="collected/endpoint/artifact.bin")])
+            self.assertEqual(verify_artifacts(load_inventory(inventory), inventory), {"E-1": "verified"})
+
+    def test_rejects_symlinked_parent_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "root"
+            outside = Path(directory) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            artifact = outside / "artifact.bin"
+            artifact.write_bytes(b"outside evidence")
+            try:
+                (root / "linked").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symbolic links are unavailable on this platform")
+            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            inventory = root / "evidence.csv"
+            write_inventory(inventory, [row("E-1", sha256=digest, artifact_path="linked/artifact.bin")])
+            with self.assertRaises(ArtifactVerificationError):
+                verify_artifacts(load_inventory(inventory), inventory)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo") and os.name == "posix", "named pipes are POSIX-only")
+    def test_rejects_named_pipe_without_blocking(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pipe = root / "evidence.pipe"
+            os.mkfifo(pipe)
+            inventory = root / "evidence.csv"
+            write_inventory(inventory, [row("E-1", artifact_path="evidence.pipe")])
+            with self.assertRaisesRegex(ArtifactVerificationError, "not a regular file"):
+                verify_artifacts(load_inventory(inventory), inventory)
+
     def test_rejects_symbolic_link_artifact_when_supported(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -234,6 +335,11 @@ class OutputAndCliTests(unittest.TestCase):
             self.assertEqual(code, EXIT_SUCCESS)
             report = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(report["summary"]["correlation_count"], 1)
+            self.assertEqual(report["analysis"]["minimum_score"], 0.0)
+            self.assertEqual(
+                report["analysis"]["input_inventory_sha256"],
+                hashlib.sha256(inventory.read_bytes()).hexdigest(),
+            )
 
     def test_cli_returns_validation_exit_code(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

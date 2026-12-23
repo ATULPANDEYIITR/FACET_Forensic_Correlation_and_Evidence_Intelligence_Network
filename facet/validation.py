@@ -6,9 +6,12 @@ import csv
 import hashlib
 import hmac
 import ipaddress
+import math
+import os
 import re
+import stat
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Iterable
 from urllib.parse import urlsplit, urlunsplit
 
@@ -34,6 +37,9 @@ MAX_GROUP_SIZE = 1_000
 MAX_EDGES = 250_000
 MAX_TEXT_LENGTH = 4_096
 SHA256_PATTERN = re.compile(r"^[0-9a-fA-F]{64}$")
+RFC3339_PATTERN = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$"
+)
 
 
 def _clean_text(value: str | None, field: str, line_number: int) -> str:
@@ -71,8 +77,8 @@ def normalize_observable(observable_type: str, value: str) -> str:
             raise ValueError("domain observable contains an invalid label") from exc
     if kind == "phone":
         digits = re.sub(r"[\s()+.-]", "", raw)
-        if not digits.isdigit() or not 7 <= len(digits) <= 15:
-            raise ValueError("phone observable must contain 7 to 15 digits")
+        if not all("0" <= char <= "9" for char in digits) or not 7 <= len(digits) <= 15:
+            raise ValueError("phone observable must contain 7 to 15 ASCII digits")
         return digits
     if kind == "hash":
         candidate = raw.casefold()
@@ -82,9 +88,9 @@ def normalize_observable(observable_type: str, value: str) -> str:
     if kind == "username":
         if any(char.isspace() for char in raw):
             raise ValueError("username observable must not contain whitespace")
-        normalized = raw.lstrip("@").casefold()
-        if not normalized:
-            raise ValueError("username observable must not be empty")
+        normalized = (raw[1:] if raw.startswith("@") else raw).casefold()
+        if not normalized or "@" in normalized:
+            raise ValueError("username observable must contain at most one leading '@'")
         return normalized
     if kind == "url":
         parts = urlsplit(raw)
@@ -104,9 +110,10 @@ def normalize_observable(observable_type: str, value: str) -> str:
 
 
 def parse_timestamp(value: str) -> datetime:
+    """Parse a timezone-explicit RFC 3339 timestamp and normalize it to UTC."""
     candidate = value.strip()
-    if not candidate:
-        raise ValueError("timestamp must not be empty")
+    if not RFC3339_PATTERN.fullmatch(candidate):
+        raise ValueError("timestamp must use RFC 3339 format with seconds and an explicit timezone")
     if candidate.endswith("Z"):
         candidate = candidate[:-1] + "+00:00"
     timestamp = datetime.fromisoformat(candidate)
@@ -135,6 +142,10 @@ def load_inventory(csv_path: Path) -> list[EvidenceRecord]:
             headers = reader.fieldnames
             if not headers:
                 raise InputValidationError("input inventory is empty or has no header row")
+            if any(not isinstance(header, str) or not header.strip() for header in headers):
+                raise InputValidationError("input inventory contains an empty column name")
+            if any(header != header.strip() for header in headers):
+                raise InputValidationError("column names must not contain leading or trailing whitespace")
             if len(headers) != len(set(headers)):
                 raise InputValidationError("input inventory contains duplicate column names")
             missing = [column for column in REQUIRED_COLUMNS if column not in headers]
@@ -181,11 +192,12 @@ def load_inventory(csv_path: Path) -> list[EvidenceRecord]:
                     confidence = float(confidence_text)
                 except ValueError as exc:
                     raise InputValidationError(f"line {line_number}: confidence must be a number between 0 and 1") from exc
-                if not 0.0 <= confidence <= 1.0:
-                    raise InputValidationError(f"line {line_number}: confidence must be between 0 and 1 inclusive")
-                artifact_path_value = (row.get("artifact_path") or "").strip()
-                if len(artifact_path_value) > MAX_TEXT_LENGTH:
-                    raise InputValidationError(f"line {line_number}: artifact_path exceeds {MAX_TEXT_LENGTH} characters")
+                if not math.isfinite(confidence) or not 0.0 <= confidence <= 1.0:
+                    raise InputValidationError(f"line {line_number}: confidence must be a finite number between 0 and 1 inclusive")
+                artifact_path_raw = (row.get("artifact_path") or "").strip()
+                artifact_path_value = (
+                    _clean_text(artifact_path_raw, "artifact_path", line_number) if artifact_path_raw else ""
+                )
                 records.append(EvidenceRecord(
                     evidence_id=evidence_id,
                     case_id=case_id,
@@ -222,6 +234,88 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _sha256_open_file_descriptor(file_descriptor: int) -> str:
+    digest = hashlib.sha256()
+    with os.fdopen(file_descriptor, "rb", closefd=True) as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _sha256_beneath_root(root: Path, relative_path: Path, evidence_id: str) -> str:
+    """Hash a file through no-follow directory descriptors where the OS supports it.
+
+    On POSIX, each path component is opened relative to the already-open parent
+    directory with O_NOFOLLOW. This prevents symlink swaps between path checking
+    and opening the file. The portable fallback still checks every path component
+    and resolves the final path beneath the approved root.
+    """
+    parts = relative_path.parts
+    if not parts:
+        raise ArtifactVerificationError(f"evidence '{evidence_id}' artifact_path must name a file")
+
+    supports_safe_openat = (
+        os.name == "posix"
+        and hasattr(os, "O_NOFOLLOW")
+        and hasattr(os, "O_DIRECTORY")
+        and os.open in os.supports_dir_fd
+    )
+    if supports_safe_openat:
+        directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        file_flags = os.O_RDONLY | os.O_NOFOLLOW
+        if hasattr(os, "O_NONBLOCK"):
+            file_flags |= os.O_NONBLOCK
+        if hasattr(os, "O_CLOEXEC"):
+            directory_flags |= os.O_CLOEXEC
+            file_flags |= os.O_CLOEXEC
+        directory_fd: int | None = None
+        file_fd: int | None = None
+        try:
+            directory_fd = os.open(root, directory_flags)
+            for component in parts[:-1]:
+                next_fd = os.open(component, directory_flags, dir_fd=directory_fd)
+                os.close(directory_fd)
+                directory_fd = next_fd
+            file_fd = os.open(parts[-1], file_flags, dir_fd=directory_fd)
+            file_stat = os.fstat(file_fd)
+            if not stat.S_ISREG(file_stat.st_mode):
+                raise ArtifactVerificationError(f"evidence '{evidence_id}' artifact_path is not a regular file")
+            descriptor, file_fd = file_fd, None
+            return _sha256_open_file_descriptor(descriptor)
+        except ArtifactVerificationError:
+            raise
+        except OSError as exc:
+            raise ArtifactVerificationError(
+                f"evidence '{evidence_id}' artifact_path could not be opened safely: {exc}"
+            ) from exc
+        finally:
+            if file_fd is not None:
+                os.close(file_fd)
+            if directory_fd is not None:
+                os.close(directory_fd)
+
+    candidate = root / relative_path
+    try:
+        current = root
+        for part in parts:
+            current = current / part
+            if current.is_symlink():
+                raise ArtifactVerificationError(
+                    f"evidence '{evidence_id}' artifact_path traverses a symbolic link"
+                )
+        resolved = candidate.resolve(strict=True)
+        resolved.relative_to(root)
+        if not resolved.is_file():
+            raise ArtifactVerificationError(f"evidence '{evidence_id}' artifact_path is not a regular file")
+    except ArtifactVerificationError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise ArtifactVerificationError(
+            f"evidence '{evidence_id}' artifact_path is missing or outside the artifact root"
+        ) from exc
+    return sha256_file(resolved)
+
+
 def verify_artifacts(
     records: Iterable[EvidenceRecord],
     inventory_path: Path,
@@ -235,27 +329,23 @@ def verify_artifacts(
     for record in records:
         if not record.artifact_path:
             raise ArtifactVerificationError(f"evidence '{record.evidence_id}' has no artifact_path to verify")
-        relative = Path(record.artifact_path)
-        if relative.is_absolute():
-            raise ArtifactVerificationError(f"evidence '{record.evidence_id}' artifact_path must be relative to the artifact root")
-        candidate = root / relative
-        try:
-            current = root
-            for part in relative.parts:
-                if part in {"", ".", ".."}:
-                    raise ArtifactVerificationError(f"evidence '{record.evidence_id}' artifact_path contains an unsafe path component")
-                current = current / part
-                if current.is_symlink():
-                    raise ArtifactVerificationError(f"evidence '{record.evidence_id}' artifact_path traverses a symbolic link")
-            resolved = candidate.resolve(strict=True)
-            resolved.relative_to(root)
-        except ArtifactVerificationError:
-            raise
-        except (OSError, ValueError) as exc:
-            raise ArtifactVerificationError(f"evidence '{record.evidence_id}' artifact_path is missing or outside the artifact root") from exc
-        if not resolved.is_file():
-            raise ArtifactVerificationError(f"evidence '{record.evidence_id}' artifact_path is not a regular file")
-        actual = sha256_file(resolved)
+        raw_path = record.artifact_path
+        windows_path = PureWindowsPath(raw_path)
+        relative = Path(raw_path)
+        if (
+            relative.is_absolute()
+            or windows_path.is_absolute()
+            or bool(windows_path.drive)
+            or "\\" in raw_path
+        ):
+            raise ArtifactVerificationError(
+                f"evidence '{record.evidence_id}' artifact_path must be a relative path using forward slashes"
+            )
+        if any(part in {"", ".", ".."} for part in relative.parts):
+            raise ArtifactVerificationError(
+                f"evidence '{record.evidence_id}' artifact_path contains an unsafe path component"
+            )
+        actual = _sha256_beneath_root(root, relative, record.evidence_id)
         if not hmac.compare_digest(actual, record.sha256):
             raise ArtifactVerificationError(
                 f"SHA-256 mismatch for evidence '{record.evidence_id}': expected {record.sha256}, calculated {actual}"

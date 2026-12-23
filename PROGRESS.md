@@ -2,33 +2,43 @@
 
 ## Current state
 
-- Repository access: read, push, maintain, and admin permissions confirmed.
+- Repository: ATULPANDEYIITR/FACET_Forensic_Correlation_and_Evidence_Intelligence_Network.
 - Default branch: main.
-- Original starting revision preserved on branch backup-before-agent (e6d7a46f8264b3d2ac38dde9f7c9f125586dae30).
-- Implementation commit: 6528fb66b5449258d6605a73556a7b87343de4dd.
-- Progress record commit: 9a901ca3e3db5d3ee5e75746d0caa4778e9cc029.
-- Current branch head at last verification: 9a901ca3e3db5d3ee5e75746d0caa4778e9cc029.
-- Hosted GitHub Actions runs 51227081357 and 51227112361 both completed successfully. Each run passed the Python 3.11, 3.12, and 3.13 matrix, including package installation, Ruff lint, unit tests, and compile checks.
-- Requested backup tag could not be created because the available GitHub connector does not expose tag creation. The backup branch is present at the exact original commit.
-- Direct Git clone/transport is blocked by network DNS in the execution environment.
+- Original starting revision preserved on backup-before-agent (e6d7a46f8264b3d2ac38dde9f7c9f125586dae30).
+- First implementation and documentation commits are present on main; the second refinement pass is prepared for publication.
+- The connected GitHub interface supports branch updates but does not expose tag or release creation. Direct Git transport cannot resolve github.com from this execution environment.
 
-## Completed
+## Completed implementation
 
-- Implemented a Python 3.11+ evidence inventory and correlation CLI using only the standard library.
-- Added strict CSV schema validation, unique evidence IDs, UTC-aware timestamps, SHA-256 syntax checks, confidence range checks, observable normalization, and input bounds.
-- Added case-scoped exact observable matching and a clearly qualified geometric-mean ranking score.
-- Added optional artifact byte verification with root confinement, symlink rejection, and streaming SHA-256.
-- Added atomic JSON report output and defined CLI exit codes.
-- Added 28 unit and CLI integration tests, synthetic sample data, package metadata, a Python 3.11/3.12/3.13 CI matrix with Ruff linting, and complete operating documentation.
-- Removed the unused C++ hello-world/CMake scaffold because the working application is now a dependency-free Python CLI.
-- Local Python 3.13.5 test suite: 28/28 passed.
-- Local compile check: passed (python -m compileall -q facet main.py tests).
-- Local package build and isolated wheel installation: passed; installed CLI version and sample inventory validation both passed.
-- Hosted CI: all six matrix jobs across the two runs passed, including Ruff.
+- Python 3.11+ local CLI with no runtime third-party dependencies.
+- CSV inventory validation, unique evidence IDs, RFC 3339 timestamps, SHA-256 format validation, finite confidence bounds, and supported observable normalization.
+- Case-scoped exact observable correlation with an explicitly non-probabilistic geometric-mean ranking score.
+- Optional source-artifact SHA-256 verification with path confinement, POSIX descriptor-relative no-follow opens, symlink rejection, and special-file rejection.
+- Atomic JSON report output with source inventory SHA-256, FACET version, correlation method, score method, and score threshold.
+- 40 automated unit and CLI tests, including malformed input, non-finite values, Windows-style paths, symlinks, named pipes, output safety, and provenance.
+- README, architecture notes, PLAN, CHANGELOG, sample inventory, packaging metadata, CI, and Dependabot configuration.
+- CI hardening: read-only repository permission, disabled checkout credential persistence, bounded job runtime, and cancellation of superseded runs.
+
+## Second refinement test results (local)
+
+- python -m unittest discover -v: 40/40 passed.
+- python -m compileall -q facet main.py tests: passed.
+- python -m pip wheel --no-deps --no-build-isolation .: passed; wheel built as facet_forensic_intelligence-1.1.0-py3-none-any.whl.
+- Isolated wheel installation: passed.
+- Installed CLI version: FACET 1.1.0.
+- Installed sample inventory validation: passed (4 records, 2 cases).
+- Ruff could not be installed locally because package-index DNS is unavailable. The hosted CI environment is the authoritative lint check.
+- Secret-pattern scan of project files: no matching credential/private-key patterns found.
+
+## Decisions
+
+- Python package version and report schema advanced to 1.1.0 / schema 1.1 for provenance metadata and security hardening.
+- Evidence stays outside Git. FACET does not transmit artifacts or reports.
+- The report digest identifies the input CSV but does not establish a trusted timestamp or collector identity.
 
 ## Pending / access limitations
 
-- Fresh remote clone/install/test: cannot be performed because the execution environment cannot resolve github.com for Git transport. Local isolated wheel install, sample validation, tests, and compilation passed.
-- Requested backup-before-agent Git tag: not created. The exact original state is preserved as a branch because no tag-write action is exposed by the connected GitHub interface.
-- Formal GitHub release: no release-creation action is exposed. The project is a local CLI with no hosting/deployment target or live URL; no deployment was appropriate.
-- No known application test or CI failures remain.
+- Publish the second refinement commit to main and verify its hosted CI run.
+- Fresh remote clone: blocked by Git transport DNS.
+- Requested backup-before-agent tag: not created; the exact starting revision remains preserved on a branch.
+- Formal GitHub release: no release-creation action is exposed. No hosted deployment is applicable to this local CLI.

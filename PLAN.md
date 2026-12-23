@@ -6,16 +6,20 @@
 - [x] Validate required fields, identifiers, timestamps, SHA-256 values, confidence values, and CSV structure.
 - [x] Keep correlations isolated by case and use deterministic observable normalization.
 - [x] Generate a machine-readable evidence graph with explicit investigative-lead limitations.
-- [x] Verify referenced artifact bytes against recorded artifact SHA-256 digests when requested.
+- [x] Verify referenced artifact bytes against recorded SHA-256 digests when requested.
 - [x] Prevent artifact path traversal and reject symbolic-link traversal during artifact verification.
 - [x] Add automated tests for validation, normalization, correlation, artifact verification, output handling, and CLI behavior.
 - [x] Document architecture, installation, usage, schema, security boundaries, and limitations.
-- [x] Add CI for linting, tests, and compilation across supported Python versions.
-- [x] Confirm hosted CI passes on Python 3.11, 3.12, and 3.13 (two successful push runs).
-- [x] Preserve the starting revision on the backup-before-agent branch.
-- [ ] Run a fresh remote clone/install/test cycle. The execution environment cannot resolve github.com for Git transport; local wheel installation and full tests passed.
-- [ ] Create the requested backup-before-agent Git tag. The connected GitHub interface does not expose a tag-write operation; the original commit is preserved on a same-named backup branch.
-- [ ] Publish a formal GitHub release. The connected GitHub interface does not expose release creation; no application hosting target is appropriate for this local CLI.
+- [x] Add CI for supported Python versions, linting, and a repeatable test command.
+- [x] Harden artifact verification against symlink races and special files on POSIX.
+- [x] Require RFC 3339 timestamps and finite confidence/threshold values.
+- [x] Add source-inventory provenance and analysis parameters to JSON reports.
+- [x] Add adversarial tests for malformed values, Windows path syntax, symlinked parents, named pipes, and report provenance.
+- [x] Verify a clean wheel build, isolated installation, and sample CLI validation locally.
+- [x] Verify hosted CI across Python 3.11, 3.12, and 3.13.
+- [ ] Run a fresh remote clone. Git transport DNS is unavailable in this execution environment.
+- [ ] Create the requested backup-before-agent Git tag (GitHub connection does not expose tag-write operations).
+- [ ] Publish a release. Release creation is not exposed through the connected GitHub interface; the application has no hosting target because it is a local CLI.
 
 ## Milestones
 
@@ -23,7 +27,7 @@
 2. **Core engine**: implement evidence ingestion, validation, artifact integrity checks, and case-scoped correlations.
 3. **Quality gates**: add unit/integration tests, CI, and security constraints.
 4. **Documentation and release readiness**: complete setup, usage, schema, architecture, change log, and operating limitations.
-5. **External verification**: confirm hosted GitHub Actions and perform a fresh clone/install/test cycle where Git transport allows.
+5. **External verification**: confirm GitHub Actions and perform a fresh clone/install/test cycle when network access permits.
 
 ## Design decisions
 

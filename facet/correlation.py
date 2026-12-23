@@ -7,6 +7,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any
 
+from . import __version__
 from .errors import InputValidationError
 from .models import CorrelationEdge, EvidenceRecord
 from .validation import MAX_EDGES, MAX_GROUP_SIZE
@@ -18,10 +19,14 @@ def correlate(records: list[EvidenceRecord], min_score: float = 0.0) -> list[Cor
     The score is a ranking heuristic (geometric mean of source confidence values),
     not a probability, attribution, or statement that two artifacts share an author.
     """
-    if not 0.0 <= min_score <= 1.0:
-        raise InputValidationError("min_score must be between 0 and 1 inclusive")
+    if not math.isfinite(min_score) or not 0.0 <= min_score <= 1.0:
+        raise InputValidationError("min_score must be a finite number between 0 and 1 inclusive")
     groups: dict[tuple[str, str, str], list[EvidenceRecord]] = defaultdict(list)
     for record in records:
+        if not math.isfinite(record.confidence) or not 0.0 <= record.confidence <= 1.0:
+            raise InputValidationError(
+                f"evidence '{record.evidence_id}' confidence must be a finite number between 0 and 1 inclusive"
+            )
         groups[(record.case_id, record.observable_type, record.normalized_observable)].append(record)
 
     edges: list[CorrelationEdge] = []
@@ -57,11 +62,22 @@ def build_report(
     records: list[EvidenceRecord],
     edges: list[CorrelationEdge],
     artifact_verification: dict[str, str] | None = None,
+    *,
+    min_score: float = 0.0,
+    input_inventory_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Build a portable JSON evidence graph report."""
+    """Build a portable JSON evidence graph report with reproducibility metadata."""
     verification = artifact_verification or {}
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
+        "analysis": {
+            "engine": "FACET",
+            "engine_version": __version__,
+            "correlation_method": "exact_normalized_observable_within_case",
+            "score_method": "geometric_mean_of_source_confidence_values",
+            "minimum_score": min_score,
+            "input_inventory_sha256": input_inventory_sha256,
+        },
         "generated_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "disclaimer": (
             "Correlations are investigative leads based on matching normalized observables. "
