@@ -162,6 +162,8 @@ def load_inventory_with_digest(csv_path: Path) -> tuple[list[EvidenceRecord], st
         raise InputValidationError(f"input inventory must not be a symbolic link: {requested_path}")
     path = requested_path.resolve()
     flags = os.O_RDONLY
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     if hasattr(os, "O_NONBLOCK"):
