@@ -203,7 +203,7 @@ class CorrelationTests(unittest.TestCase):
             report = build_report(records, correlate(records))
             self.assertEqual(report["summary"]["evidence_count"], 4)
             self.assertEqual(report["summary"]["correlation_count"], 1)
-            self.assertEqual(report["schema_version"], "1.1")
+            self.assertEqual(report["schema_version"], "1.2")
             self.assertEqual(report["analysis"]["correlation_method"], "exact_normalized_observable_within_case")
             self.assertIn("do not establish identity", report["disclaimer"])
 
