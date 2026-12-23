@@ -4,11 +4,13 @@
 
 - Repository access: read, push, maintain, and admin permissions confirmed.
 - Default branch: main.
-- Starting revision preserved on branch backup-before-agent (e6d7a46f8264b3d2ac38dde9f7c9f125586dae30).
-- Implementation pushed directly to main in commit 6528fb66b5449258d6605a73556a7b87343de4dd.
-- GitHub Actions workflow run 51227081357 was created by the push and was queued at the last status check.
-- Requested backup tag could not be created because the available GitHub connector does not expose tag creation; direct Git clone/push is blocked by network DNS in the execution environment.
-- Baseline: five small scaffold files, no application behavior, no tests, no workflows, no issues, no pull requests, and no releases.
+- Original starting revision preserved on branch backup-before-agent (e6d7a46f8264b3d2ac38dde9f7c9f125586dae30).
+- Implementation commit: 6528fb66b5449258d6605a73556a7b87343de4dd.
+- Progress record commit: 9a901ca3e3db5d3ee5e75746d0caa4778e9cc029.
+- Current branch head at last verification: 9a901ca3e3db5d3ee5e75746d0caa4778e9cc029.
+- Hosted GitHub Actions runs 51227081357 and 51227112361 both completed successfully. Each run passed the Python 3.11, 3.12, and 3.13 matrix, including package installation, Ruff lint, unit tests, and compile checks.
+- Requested backup tag could not be created because the available GitHub connector does not expose tag creation. The backup branch is present at the exact original commit.
+- Direct Git clone/transport is blocked by network DNS in the execution environment.
 
 ## Completed
 
@@ -22,11 +24,11 @@
 - Local Python 3.13.5 test suite: 28/28 passed.
 - Local compile check: passed (python -m compileall -q facet main.py tests).
 - Local package build and isolated wheel installation: passed; installed CLI version and sample inventory validation both passed.
-- Ruff is configured in CI and pinned in requirements-dev.txt; it could not be executed locally because the linter is not installed and network package downloads are unavailable in this environment.
+- Hosted CI: all six matrix jobs across the two runs passed, including Ruff.
 
-## Pending
+## Pending / access limitations
 
-- Confirm the GitHub Actions matrix completes successfully. A queued run exists, but no hosted result is confirmed yet.
-- Perform a fresh remote clone/install/test cycle. Direct Git transport is unavailable in the execution environment.
-- Create the requested backup-before-agent Git tag. The available GitHub connection exposes no tag-write operation.
-- Publish a formal release after hosted CI passes. No application hosting configuration exists or is needed for this local CLI.
+- Fresh remote clone/install/test: cannot be performed because the execution environment cannot resolve github.com for Git transport. Local isolated wheel install, sample validation, tests, and compilation passed.
+- Requested backup-before-agent Git tag: not created. The exact original state is preserved as a branch because no tag-write action is exposed by the connected GitHub interface.
+- Formal GitHub release: no release-creation action is exposed. The project is a local CLI with no hosting/deployment target or live URL; no deployment was appropriate.
+- No known application test or CI failures remain.
