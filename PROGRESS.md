@@ -4,7 +4,9 @@
 
 - Repository access: read, push, maintain, and admin permissions confirmed.
 - Default branch: main.
-- Original HEAD preserved on branch backup-before-agent (e6d7a46f8264b3d2ac38dde9f7c9f125586dae30).
+- Starting revision preserved on branch backup-before-agent (e6d7a46f8264b3d2ac38dde9f7c9f125586dae30).
+- Implementation pushed directly to main in commit 6528fb66b5449258d6605a73556a7b87343de4dd.
+- GitHub Actions workflow run 51227081357 was created by the push and was queued at the last status check.
 - Requested backup tag could not be created because the available GitHub connector does not expose tag creation; direct Git clone/push is blocked by network DNS in the execution environment.
 - Baseline: five small scaffold files, no application behavior, no tests, no workflows, no issues, no pull requests, and no releases.
 
@@ -24,7 +26,7 @@
 
 ## Pending
 
-- Publish the implementation to main through the GitHub API.
-- Verify the resulting repository tree and default-branch commit.
-- Observe hosted GitHub Actions results; CI cannot be reported as passing until the workflow runs.
-- Run a fresh remote clone test, create the requested backup tag, and publish a formal release. Direct Git transport is unavailable, and the GitHub connection does not expose tag creation. A release is deferred until hosted CI passes.
+- Confirm the GitHub Actions matrix completes successfully. A queued run exists, but no hosted result is confirmed yet.
+- Perform a fresh remote clone/install/test cycle. Direct Git transport is unavailable in the execution environment.
+- Create the requested backup-before-agent Git tag. The available GitHub connection exposes no tag-write operation.
+- Publish a formal release after hosted CI passes. No application hosting configuration exists or is needed for this local CLI.
