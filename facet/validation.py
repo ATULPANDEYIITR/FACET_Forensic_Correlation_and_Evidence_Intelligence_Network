@@ -297,6 +297,8 @@ def sha256_file(path: Path) -> str:
     requested_path = path.expanduser().absolute()
     if requested_path.is_symlink():
         raise ArtifactVerificationError(f"artifact must not be a symbolic link: {requested_path}")
+    if requested_path.is_dir():
+        raise ArtifactVerificationError(f"artifact is not a regular file: {requested_path}")
 
     flags = os.O_RDONLY
     if hasattr(os, "O_BINARY"):
