@@ -22,7 +22,11 @@ def correlate(records: list[EvidenceRecord], min_score: float = 0.0) -> list[Cor
     if not math.isfinite(min_score) or not 0.0 <= min_score <= 1.0:
         raise InputValidationError("min_score must be a finite number between 0 and 1 inclusive")
     groups: dict[tuple[str, str, str], list[EvidenceRecord]] = defaultdict(list)
+    seen_evidence_ids: set[str] = set()
     for record in records:
+        if not record.evidence_id or record.evidence_id in seen_evidence_ids:
+            raise InputValidationError(f"duplicate or empty evidence_id '{record.evidence_id}'")
+        seen_evidence_ids.add(record.evidence_id)
         if not math.isfinite(record.confidence) or not 0.0 <= record.confidence <= 1.0:
             raise InputValidationError(
                 f"evidence '{record.evidence_id}' confidence must be a finite number between 0 and 1 inclusive"
@@ -68,13 +72,16 @@ def build_report(
 ) -> dict[str, Any]:
     """Build a portable JSON evidence graph report with reproducibility metadata."""
     verification = artifact_verification or {}
+    evidence_ids = {record.evidence_id for record in records}
+    verified_ids = {evidence_id for evidence_id in evidence_ids if verification.get(evidence_id) == "verified"}
     return {
-        "schema_version": "1.1",
+        "schema_version": "1.2",
         "analysis": {
             "engine": "FACET",
             "engine_version": __version__,
             "correlation_method": "exact_normalized_observable_within_case",
             "score_method": "geometric_mean_of_source_confidence_values",
+            "normalization_method": "typed_conservative_case_sensitive_v2",
             "minimum_score": min_score,
             "input_inventory_sha256": input_inventory_sha256,
         },
@@ -88,7 +95,7 @@ def build_report(
             "case_count": len({record.case_id for record in records}),
             "evidence_count": len(records),
             "correlation_count": len(edges),
-            "verified_artifact_count": sum(status == "verified" for status in verification.values()),
+            "verified_artifact_count": len(verified_ids),
         },
         "evidence": [
             {**record.to_dict(), "artifact_verification": verification.get(record.evidence_id, "not_requested")}

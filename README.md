@@ -1,6 +1,6 @@
 # FACET - Forensic Correlation and Evidence Intelligence Network
 
-FACET 1.1.0 is a local command-line tool for validating structured evidence inventories, optionally verifying source-artifact SHA-256 digests, and producing case-scoped correlation graphs. It uses Python 3.11+ and the standard library. No database, cloud service, API key, or runtime dependency is required.
+FACET 1.2.0 is a local command-line tool for validating structured evidence inventories, optionally verifying source-artifact SHA-256 digests, and producing case-scoped correlation graphs. It uses Python 3.11+ and the standard library. No database, cloud service, API key, or runtime dependency is required.
 
 > **Forensic limitation:** A correlation is an investigative lead, not proof of identity, intent, causation, authenticity, or guilt. Preserve original evidence and independently validate findings before operational or legal use.
 
@@ -13,7 +13,8 @@ FACET 1.1.0 is a local command-line tool for validating structured evidence inve
 - Deterministic exact-match correlation with a configurable heuristic score threshold.
 - Optional SHA-256 verification of referenced artifact bytes.
 - Artifact path confinement, no-follow file opens on POSIX, symbolic-link traversal rejection, and streaming hashing.
-- Report provenance with source-inventory SHA-256, engine version, correlation method, and score threshold.
+- Report provenance with the exact parsed inventory byte-snapshot SHA-256, engine version, normalization policy, correlation method, and score threshold.
+- Conservative matching rules that preserve case where source-system semantics may be case-sensitive.
 - Atomic, versioned JSON output suitable for downstream graph tooling.
 - Local-only operation with no external network calls.
 
@@ -81,11 +82,11 @@ Verify all artifact bytes referenced by the inventory:
 python -m facet validate --input path/to/evidence.csv --verify-artifacts --artifact-root path/to/evidence-root
 ~~~
 
-When --artifact-root is omitted, relative artifact paths are resolved beneath the inventory's directory. Artifact paths must use relative forward-slash paths and may not traverse symbolic links or escape the root. On POSIX, FACET opens path components relative to trusted directory descriptors with no-follow flags and rejects special files such as named pipes.
+When --artifact-root is omitted, relative artifact paths are resolved beneath the inventory's directory. Artifact paths must use relative forward-slash paths and may not traverse symbolic links or escape the root. On POSIX, FACET opens path components relative to trusted directory descriptors with no-follow flags and rejects special files such as named pipes. Inventory inputs are also required to be regular files; symbolic-link inventory paths are rejected.
 
 ## Evidence CSV schema
 
-The header must include these columns in any order. Timestamps must use RFC 3339 with seconds and an explicit timezone, for example 2026-10-01T09:15:00Z. Confidence values must be finite numbers between 0 and 1:
+The header must include these columns in any order. Timestamps must use RFC 3339 with seconds and a known explicit timezone, for example 2026-10-01T09:15:00Z. The RFC 3339 unknown-offset form -00:00 is rejected because it does not identify a known instant. Confidence values must be finite numbers between 0 and 1:
 
 | Column | Required | Meaning |
 |---|---:|---|
@@ -117,13 +118,13 @@ Exit codes: 0 means success, 2 means invalid inventory or analysis input, 3 mean
 
 ## Correlation model
 
-FACET creates an edge only when two distinct evidence records in the same case share the same normalized observable type and value. The score is the geometric mean of the two input confidence values. It is used only to rank leads. The score is not a probability and must not be interpreted as proof of common identity, authorship, intent, or causation.
+FACET creates an edge only when two distinct evidence records in the same case share the same normalized observable type and value. Matching is deliberately conservative: email local parts, usernames, and generic values preserve case; DNS names and hashes are case-insensitive; URL fragments are retained. These rules avoid assuming that every source system treats identifiers identically. The score is the geometric mean of the two input confidence values. It is used only to rank leads. The score is not a probability and must not be interpreted as proof of common identity, authorship, intent, or causation.
 
 ## Report format
 
 The JSON report contains:
 
-- analysis metadata with FACET engine version, exact-match correlation method, scoring method, minimum score, and SHA-256 of the input CSV.
+- analysis metadata with FACET engine version, normalization policy, exact-match correlation method, scoring method, minimum score, and SHA-256 of the exact input CSV byte snapshot that was parsed.
 - schema_version and generated_at_utc.
 - A disclaimer describing interpretive limits.
 - summary counts for cases, evidence, correlations, and verified artifacts.
@@ -153,7 +154,7 @@ python -m pip install -r requirements-dev.txt
 ruff check .
 ~~~
 
-GitHub Actions runs automated tests, Ruff linting, and compile checks on Python 3.11, 3.12, and 3.13 for pushes and pull requests to main.
+GitHub Actions runs automated tests, Ruff linting, and compile checks on Python 3.11, 3.12, and 3.13 on Linux and Windows for pushes and pull requests to main.
 
 ## Configuration
 
@@ -174,7 +175,7 @@ See docs/architecture.md for processing stages, data boundaries, correlation sco
 ## Troubleshooting
 
 - **Unsupported observable type:** use one of the eight documented values or generic.
-- **Timestamp rejected:** add an explicit UTC offset, for example 2026-10-01T09:15:00Z.
+- **Timestamp rejected:** add an explicit known UTC offset, for example 2026-10-01T09:15:00Z. The -00:00 unknown-offset form is not accepted.
 - **SHA-256 mismatch:** recalculate the source artifact digest and investigate any discrepancy. Do not silently replace evidence values.
 - **Artifact path rejected:** use a relative path contained beneath --artifact-root; symbolic links and parent traversal are rejected.
 - **No correlations returned:** the inventory may not contain exact observable matches within the same case, or --min-score may be too high.

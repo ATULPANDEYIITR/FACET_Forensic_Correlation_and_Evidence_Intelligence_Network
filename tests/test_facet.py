@@ -5,6 +5,8 @@ from dataclasses import replace
 import hashlib
 import json
 import os
+from dataclasses import replace
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -47,7 +49,7 @@ def row(evidence_id: str, **overrides: str) -> dict[str, str]:
 
 class NormalizationTests(unittest.TestCase):
     def test_email_casefolding(self) -> None:
-        self.assertEqual(normalize_observable("email", "Analyst@Example.ORG"), "analyst@example.org")
+        self.assertEqual(normalize_observable("email", "Analyst@Example.ORG"), "Analyst@example.org")
 
     def test_ip_canonicalization(self) -> None:
         self.assertEqual(normalize_observable("ip", "2001:0db8:0:0::1"), "2001:db8::1")
@@ -66,7 +68,7 @@ class NormalizationTests(unittest.TestCase):
     def test_url_normalizes_default_port_and_fragment(self) -> None:
         self.assertEqual(
             normalize_observable("url", "HTTPS://Example.ORG:443/path#fragment"),
-            "https://example.org/path",
+            "https://example.org/path#fragment",
         )
 
     def test_url_keeps_ipv6_host_valid(self) -> None:
@@ -160,7 +162,7 @@ class CorrelationTests(unittest.TestCase):
     def _records(self, directory: str):
         inventory = Path(directory) / "evidence.csv"
         write_inventory(inventory, [
-            row("E-2", confidence="0.81", observable_value="Analyst@example.org"),
+            row("E-2", confidence="0.81", observable_value="analyst@example.org"),
             row("E-1", confidence="1.0", observable_value="analyst@example.org"),
             row("E-3", case_id="CASE-2", confidence="0.99"),
             row("E-4", observable_value="other@example.org"),

@@ -1,5 +1,5 @@
 evidence_id,case_id,source,artifact_type,observable_type,observable_value,observed_at_utc,sha256,confidence,artifact_path
 E-001,CASE-2026-001,Endpoint-01,process-log,email,analyst@example.org,2026-10-01T09:15:00Z,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,0.92,
-E-002,CASE-2026-001,Mail-Gateway,message-header,email,ANALYST@example.org,2026-10-01T09:20:00Z,bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,0.81,
+E-002,CASE-2026-001,Mail-Gateway,message-header,email,analyst@example.org,2026-10-01T09:20:00Z,bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,0.81,
 E-003,CASE-2026-001,Firewall-01,network-log,ip,203.0.113.24,2026-10-01T09:25:00Z,cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,0.75,
 E-004,CASE-2026-002,Endpoint-02,process-log,email,analyst@example.org,2026-10-01T09:30:00Z,dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,0.99,

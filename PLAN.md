@@ -14,6 +14,12 @@
 - [x] Harden artifact verification against symlink races and special files on POSIX.
 - [x] Require RFC 3339 timestamps and finite confidence/threshold values.
 - [x] Add source-inventory provenance and analysis parameters to JSON reports.
+- [x] Hash the exact input byte snapshot that is parsed, rather than reopening the inventory after analysis.
+- [x] Reject symbolic-link and non-regular input inventories and enforce input size on the opened file descriptor.
+- [x] Use conservative normalization for case-sensitive email local parts, usernames, generic values, and URL fragments.
+- [x] Validate DNS label syntax and canonicalize email domains with IDNA.
+- [x] Reject duplicate IDs in direct correlation calls and validate group-size limits.
+- [x] Expand hosted CI across Linux and Windows for all supported Python versions.
 - [x] Add adversarial tests for malformed values, Windows path syntax, symlinked parents, named pipes, and report provenance.
 - [x] Verify a clean wheel build, isolated installation, and sample CLI validation locally.
 - [x] Verify hosted CI across Python 3.11, 3.12, and 3.13.

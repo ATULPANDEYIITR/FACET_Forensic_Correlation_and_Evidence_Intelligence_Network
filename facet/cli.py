@@ -11,7 +11,7 @@ from . import __version__
 from .correlation import build_report, correlate
 from .errors import ArtifactVerificationError, FacetError, InputValidationError, OutputError
 from .io import write_json_report
-from .validation import load_inventory, sha256_file, verify_artifacts
+from .validation import load_inventory_with_digest, sha256_file, verify_artifacts
 
 EXIT_SUCCESS = 0
 EXIT_VALIDATION = 2
@@ -54,7 +54,7 @@ def run(args: argparse.Namespace) -> int:
         print(sha256_file(path))
         return EXIT_SUCCESS
 
-    records = load_inventory(args.input)
+    records, inventory_digest = load_inventory_with_digest(args.input)
     verification = verify_artifacts(records, args.input, args.artifact_root) if args.verify_artifacts else {}
     if args.command == "validate":
         print(json.dumps({
@@ -66,7 +66,6 @@ def run(args: argparse.Namespace) -> int:
         return EXIT_SUCCESS
 
     edges = correlate(records, args.min_score)
-    inventory_digest = sha256_file(args.input.expanduser())
     report = build_report(
         records,
         edges,

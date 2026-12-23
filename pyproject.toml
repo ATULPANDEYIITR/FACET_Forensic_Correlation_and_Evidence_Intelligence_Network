@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "facet-forensic-intelligence"
-version = "1.1.0"
+version = "1.2.0"
 description = "Case-scoped forensic evidence inventory validation and correlation"
 readme = "README.md"
 requires-python = ">=3.11"

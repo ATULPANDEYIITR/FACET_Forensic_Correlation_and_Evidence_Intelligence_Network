@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import hmac
 import ipaddress
 import math
 import os
 import re
 import stat
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 from typing import Iterable
@@ -48,33 +50,54 @@ def _clean_text(value: str | None, field: str, line_number: int) -> str:
         raise InputValidationError(f"line {line_number}: '{field}' must not be empty")
     if len(text) > MAX_TEXT_LENGTH:
         raise InputValidationError(f"line {line_number}: '{field}' exceeds {MAX_TEXT_LENGTH} characters")
-    if any(ord(char) < 32 and char not in "\t" for char in text):
+    if any(unicodedata.category(char) == "Cc" and char != "\t" for char in text):
         raise InputValidationError(f"line {line_number}: '{field}' contains control characters")
     return text
 
 
+def _normalize_domain_name(value: str) -> str:
+    """Normalize a DNS name and reject labels that are not valid host labels."""
+    candidate = value.casefold()
+    if candidate.endswith("."):
+        candidate = candidate[:-1]
+    if not candidate or len(candidate) > 253 or any(part == "" for part in candidate.split(".")):
+        raise ValueError("domain observable is malformed")
+    try:
+        ascii_name = candidate.encode("idna").decode("ascii").casefold()
+    except UnicodeError as exc:
+        raise ValueError("domain observable contains an invalid IDNA label") from exc
+    labels = ascii_name.split(".")
+    if len(ascii_name) > 253 or any(
+        len(label) > 63 or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", label)
+        for label in labels
+    ):
+        raise ValueError("domain observable contains an invalid DNS label")
+    return ascii_name
+
+
 def normalize_observable(observable_type: str, value: str) -> str:
-    """Return a deterministic comparison key without changing the stored value."""
+    """Return a conservative comparison key without changing the stored value.
+
+    Email local parts, usernames, and generic values remain case-sensitive because
+    their semantics depend on the source system. DNS names and cryptographic hashes
+    are case-insensitive and are normalized accordingly.
+    """
     kind = observable_type.casefold().strip()
     raw = value.strip()
     if kind == "email":
-        candidate = raw.casefold()
-        if candidate.count("@") != 1 or any(char.isspace() for char in candidate):
+        if raw.count("@") != 1 or any(char.isspace() for char in raw):
             raise ValueError("email observable must contain one '@' and no whitespace")
-        local, domain = candidate.rsplit("@", 1)
-        if not local or not domain or "." not in domain:
-            raise ValueError("email observable is not in a supported address format")
-        return f"{local}@{domain.rstrip('.')}"
+        local, domain = raw.rsplit("@", 1)
+        if (
+            not local or local.startswith(".") or local.endswith(".") or ".." in local
+            or any(char.isspace() for char in local)
+        ):
+            raise ValueError("email observable has an unsupported local part")
+        return f"{local}@{_normalize_domain_name(domain)}"
     if kind == "ip":
         return str(ipaddress.ip_address(raw))
     if kind == "domain":
-        candidate = raw.rstrip(".").casefold()
-        if not candidate or any(part == "" for part in candidate.split(".")):
-            raise ValueError("domain observable is malformed")
-        try:
-            return candidate.encode("idna").decode("ascii")
-        except UnicodeError as exc:
-            raise ValueError("domain observable contains an invalid label") from exc
+        return _normalize_domain_name(raw)
     if kind == "phone":
         digits = re.sub(r"[\s()+.-]", "", raw)
         if not all("0" <= char <= "9" for char in digits) or not 7 <= len(digits) <= 15:
@@ -88,7 +111,7 @@ def normalize_observable(observable_type: str, value: str) -> str:
     if kind == "username":
         if any(char.isspace() for char in raw):
             raise ValueError("username observable must not contain whitespace")
-        normalized = (raw[1:] if raw.startswith("@") else raw).casefold()
+        normalized = raw[1:] if raw.startswith("@") else raw
         if not normalized or "@" in normalized:
             raise ValueError("username observable must contain at most one leading '@'")
         return normalized
@@ -99,21 +122,31 @@ def normalize_observable(observable_type: str, value: str) -> str:
         if parts.username or parts.password:
             raise ValueError("URL observable must not embed credentials")
         scheme = parts.scheme.casefold()
-        hostname = parts.hostname.encode("idna").decode("ascii").casefold()
-        if ":" in hostname:
-            hostname = f"[{hostname}]"
+        hostname_raw = parts.hostname
+        try:
+            address = ipaddress.ip_address(hostname_raw)
+        except ValueError:
+            hostname = _normalize_domain_name(hostname_raw)
+        else:
+            hostname = str(address)
+            if address.version == 6:
+                hostname = f"[{hostname}]"
         port = parts.port
         netloc = hostname if port is None or (scheme == "http" and port == 80) or (scheme == "https" and port == 443) else f"{hostname}:{port}"
         path = parts.path or "/"
-        return urlunsplit((scheme, netloc, path, parts.query, ""))
-    return raw.casefold()
-
+        # Fragments are retained: they can identify client-side routes or evidence tokens.
+        return urlunsplit((scheme, netloc, path, parts.query, parts.fragment))
+    if kind == "generic":
+        return raw
+    raise ValueError(f"unsupported observable type '{observable_type}'")
 
 def parse_timestamp(value: str) -> datetime:
     """Parse a timezone-explicit RFC 3339 timestamp and normalize it to UTC."""
     candidate = value.strip()
     if not RFC3339_PATTERN.fullmatch(candidate):
         raise ValueError("timestamp must use RFC 3339 format with seconds and an explicit timezone")
+    if candidate.endswith("-00:00"):
+        raise ValueError("timestamp offset -00:00 denotes an unknown local offset")
     if candidate.endswith("Z"):
         candidate = candidate[:-1] + "+00:00"
     timestamp = datetime.fromisoformat(candidate)
@@ -122,22 +155,50 @@ def parse_timestamp(value: str) -> datetime:
     return timestamp.astimezone(timezone.utc)
 
 
-def load_inventory(csv_path: Path) -> list[EvidenceRecord]:
+def load_inventory_with_digest(csv_path: Path) -> tuple[list[EvidenceRecord], str]:
     """Load a bounded UTF-8 CSV inventory and validate every row."""
-    path = csv_path.expanduser().resolve()
-    if not path.exists() or not path.is_file():
-        raise InputValidationError(f"input inventory does not exist or is not a file: {path}")
+    requested_path = csv_path.expanduser().absolute()
+    if requested_path.is_symlink():
+        raise InputValidationError(f"input inventory must not be a symbolic link: {requested_path}")
+    path = requested_path.resolve()
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_NONBLOCK"):
+        flags |= os.O_NONBLOCK
+    file_descriptor: int | None = None
     try:
-        size = path.stat().st_size
+        file_descriptor = os.open(path, flags)
+        file_info = os.fstat(file_descriptor)
+        if not stat.S_ISREG(file_info.st_mode):
+            raise InputValidationError(f"input inventory is not a regular file: {path}")
+        if file_info.st_size > MAX_INVENTORY_BYTES:
+            raise InputValidationError(
+                f"input inventory exceeds the {MAX_INVENTORY_BYTES // (1024 * 1024)} MiB limit"
+            )
+        binary_stream = os.fdopen(file_descriptor, "rb")
+        file_descriptor = None
+        with binary_stream:
+            raw_inventory = binary_stream.read(MAX_INVENTORY_BYTES + 1)
+    except InputValidationError:
+        raise
     except OSError as exc:
-        raise InputValidationError(f"cannot inspect input inventory: {exc}") from exc
-    if size > MAX_INVENTORY_BYTES:
+        raise InputValidationError(f"cannot safely read input inventory '{path}': {exc}") from exc
+    finally:
+        if file_descriptor is not None:
+            os.close(file_descriptor)
+    if len(raw_inventory) > MAX_INVENTORY_BYTES:
         raise InputValidationError(f"input inventory exceeds the {MAX_INVENTORY_BYTES // (1024 * 1024)} MiB limit")
+    inventory_digest = hashlib.sha256(raw_inventory).hexdigest()
+    try:
+        inventory_text = raw_inventory.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise InputValidationError("input inventory must be valid UTF-8") from exc
 
     records: list[EvidenceRecord] = []
     seen_ids: set[str] = set()
     try:
-        with path.open("r", encoding="utf-8-sig", newline="") as stream:
+        with io.StringIO(inventory_text, newline="") as stream:
             reader = csv.DictReader(stream, strict=True)
             headers = reader.fieldnames
             if not headers:
@@ -220,6 +281,12 @@ def load_inventory(csv_path: Path) -> list[EvidenceRecord]:
 
     if not records:
         raise InputValidationError("input inventory contains no evidence records")
+    return records, inventory_digest
+
+
+def load_inventory(csv_path: Path) -> list[EvidenceRecord]:
+    """Load and validate a CSV inventory, without returning its source digest."""
+    records, _ = load_inventory_with_digest(csv_path)
     return records
 
 

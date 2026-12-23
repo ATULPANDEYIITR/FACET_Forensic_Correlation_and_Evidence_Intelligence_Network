@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 - 2026-12-23
+
+- Bind the input inventory SHA-256 digest to the exact byte snapshot parsed by FACET.
+- Reject symbolic-link and non-regular input inventory files; read through a checked file descriptor with a hard byte limit.
+- Use conservative observable matching: preserve email local-part, username, and generic-value case; normalize DNS domains and hashes only.
+- Validate DNS label syntax and IDNA-normalize email domains.
+- Preserve URL fragments to avoid merging distinct client-side routes or tokens.
+- Reject RFC 3339 unknown-offset timestamps (-00:00) for fields that require a known instant.
+- Reject duplicate evidence IDs in direct correlation calls and cap oversized correlation groups.
+- Add cross-platform CI coverage for Linux and Windows, including safe descriptor-relative and portable artifact-verification paths.
+
 ## 1.1.0 - 2026-12-23
 
 - Harden artifact verification with descriptor-relative, no-follow opens on POSIX systems.
