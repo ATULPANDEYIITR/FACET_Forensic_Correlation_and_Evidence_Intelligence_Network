@@ -179,7 +179,7 @@ def _validate_report(report: dict[str, Any]) -> tuple[list[dict[str, Any]], list
         normalized = _xml_text(
             edge.get("normalized_observable"), f"correlations[{index}].normalized_observable"
         )
-        score_method = _xml_text(edge.get("score_method"), f"correlations[{index}].score_method")
+        _xml_text(edge.get("score_method"), f"correlations[{index}].score_method")
         if source_id not in nodes_by_id or target_id not in nodes_by_id:
             raise InputValidationError(f"report correlation {index} references an unknown evidence_id")
         if source_id == target_id:
