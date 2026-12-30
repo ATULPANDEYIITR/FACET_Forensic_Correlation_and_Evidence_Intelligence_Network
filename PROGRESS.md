@@ -1,5 +1,13 @@
 # FACET progress
 
+## Active development - 2026-12-30
+
+- Development branch: `feat/graphml-export`, created from the verified `main` revision.
+- Proposed release: FACET 1.3.0; the `main` branch remains on its existing release until review and merge.
+- Added a validated, deterministic GraphML serializer, CLI `export` command, and focused security/format tests.
+- Draft pull request: https://github.com/ATULPANDEYIITR/FACET_Forensic_Correlation_and_Evidence_Intelligence_Network/pull/3.
+- Hosted verification for the final branch head is pending. An earlier queued run was cancelled when the PR branch advanced and is not counted as a pass.
+
 ## Current state
 
 - Repository: ATULPANDEYIITR/FACET_Forensic_Correlation_and_Evidence_Intelligence_Network.

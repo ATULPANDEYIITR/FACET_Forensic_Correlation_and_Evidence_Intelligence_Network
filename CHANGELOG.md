@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 - 2026-12-30
+
+- Add deterministic GraphML export for validated FACET 1.2 JSON evidence reports.
+- Add bounded, symlink-resistant report input handling and validation for evidence IDs, SHA-256 values, confidence values, edge endpoints, and case boundaries.
+- Add the `facet export --input REPORT --output FILE` command and CLI integration tests.
+- Add GraphML export documentation and XML 1.0 character-safety checks.
+
 ## 1.2.1 - 2026-12-23
 
 - Harden standalone file hashing with no-follow and non-blocking opens where supported.
