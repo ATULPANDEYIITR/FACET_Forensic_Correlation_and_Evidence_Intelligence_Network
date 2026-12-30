@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import copy
+import io
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from facet.cli import EXIT_SUCCESS, EXIT_VALIDATION, main
 from facet.correlation import build_report, correlate
 from facet.errors import InputValidationError, OutputError
 from facet.graphml import GRAPHML_NAMESPACE, export_graphml
@@ -157,6 +160,28 @@ class GraphMLExportTests(unittest.TestCase):
                 self.skipTest("symbolic links are unavailable on this platform")
             with self.assertRaisesRegex(InputValidationError, "must not be a symbolic link"):
                 export_graphml(linked, root / "graph.graphml")
+
+    def test_cli_exports_graphml(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "report.json"
+            output = Path(directory) / "graph.graphml"
+            write_report(source, make_report())
+            with redirect_stdout(io.StringIO()):
+                result = main(["export", "--input", str(source), "--output", str(output)])
+            self.assertEqual(result, EXIT_SUCCESS)
+            graph = ET.parse(output)
+            self.assertEqual(len(graph.findall(".//g:node", NS)), 2)
+            self.assertEqual(len(graph.findall(".//g:edge", NS)), 1)
+
+    def test_cli_returns_validation_code_for_invalid_report(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "report.json"
+            output = Path(directory) / "graph.graphml"
+            source.write_text("{invalid}", encoding="utf-8")
+            with redirect_stdout(io.StringIO()):
+                result = main(["export", "--input", str(source), "--output", str(output)])
+            self.assertEqual(result, EXIT_VALIDATION)
+            self.assertFalse(output.exists())
 
     def test_missing_output_directory_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
