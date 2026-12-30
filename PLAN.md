@@ -24,7 +24,7 @@
 - [x] Verify a clean wheel build, isolated installation, and sample CLI validation locally.
 - [x] Verify hosted CI across Python 3.11, 3.12, and 3.13.
 - [x] Harden standalone artifact hashing against symbolic links and non-regular files, with non-blocking opens where supported.
-- [ ] Complete FACET 1.3.0 GraphML export milestone: schema-validated, deterministic GraphML serialization, CLI integration, tests, and cross-platform hosted CI verification.
+- [x] Complete FACET 1.3.0 GraphML export milestone: schema-validated, deterministic GraphML serialization, CLI integration, tests, and cross-platform hosted CI verification (GitHub Actions run 52675271619, six of six jobs passed).
 - [ ] Run a fresh remote clone. Git transport DNS is unavailable in this execution environment.
 - [ ] Create the requested backup-before-agent Git tag (GitHub connection does not expose tag-write operations).
 - [ ] Publish a release. Release creation is not exposed through the connected GitHub interface; the application has no hosting target because it is a local CLI.
