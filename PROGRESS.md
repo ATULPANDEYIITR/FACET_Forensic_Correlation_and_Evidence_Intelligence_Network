@@ -1,10 +1,18 @@
 # FACET progress
 
+## Active development - 2026-12-30
+
+- Development branch: `feat/graphml-export`, created from the verified `main` revision.
+- Proposed release: FACET 1.3.0; the `main` branch remains on its existing release until review and merge.
+- Added a validated, deterministic GraphML serializer, CLI `export` command, and focused security/format tests.
+- Draft pull request: https://github.com/ATULPANDEYIITR/FACET_Forensic_Correlation_and_Evidence_Intelligence_Network/pull/3.
+- Hosted CI run 52675271619 completed successfully against branch head `25ee5736be695a846b3ca1cc4e305c2237cf700e`: all six Ubuntu/Windows and Python 3.11/3.12/3.13 jobs passed. Each job ran 72 tests; three POSIX-only checks were skipped on Windows.
+
 ## Current state
 
 - Repository: ATULPANDEYIITR/FACET_Forensic_Correlation_and_Evidence_Intelligence_Network.
 - Default branch: main.
-- Latest FACET code implementation commit (version 1.2.1): a7801cb480893cb8941e544cdd77f0a4f8c0a911.
+- Main baseline package version: 1.2.1; the FACET 1.3.0 GraphML exporter is under review on `feat/graphml-export`.
 - Latest CI workflow commit: 26d873d1453c5d2c12413c2e58decc3918c60f09.
 - Original starting revision preserved on backup-before-agent: e6d7a46f8264b3d2ac38dde9f7c9f125586dae30.
 - Latest refinement hardens standalone artifact hashing: symbolic links and directories are rejected, non-blocking and no-follow flags are used where supported, opened descriptors are checked, and file bytes are streamed.
@@ -25,7 +33,7 @@
 - Windows input reads use binary mode to preserve CRLF bytes in the source inventory digest.
 - Conservative matching preserves case for email local parts, usernames, and generic values; DNS names and hashes are case-insensitive; URL fragments are retained.
 - JSON report schema 1.2 includes source inventory digest, FACET version, normalization/correlation method, score method, and threshold.
-- 58 automated unit and CLI tests pass in every hosted matrix job. Coverage includes malformed inputs, non-finite values, normalization, byte-exact provenance, symlinks, named pipes, Windows-style paths, output safety, duplicate IDs, correlation limits, and standalone hash safety.
+- 72 automated unit and CLI tests passed in each of the six FACET 1.3.0 candidate CI jobs. Windows skipped three POSIX-only checks; all other tests passed. Coverage includes GraphML schema validation, deterministic output, XML safety, CLI integration, malformed reports, graph topology, and existing evidence-handling safeguards.
 - README, architecture notes, PLAN, CHANGELOG, synthetic sample inventory, packaging metadata, CI, and Dependabot configuration.
 - CI hardening: read-only repository permission, disabled checkout credential persistence, bounded job runtime, cancellation of superseded runs, and weekly dependency update checks.
 - Cross-platform CI matrix: six successful jobs across Ubuntu/Windows and Python 3.11/3.12/3.13. Workflow actions are actions/checkout@v7 and actions/setup-python@v7.
@@ -33,6 +41,7 @@
 
 ## Verification results
 
+- Hosted CI run 52675271619: success, six of six jobs passed on Ubuntu/Windows and Python 3.11/3.12/3.13 for the FACET 1.3.0 candidate. Each job completed package installation, Ruff linting, 72 tests, and Python compilation; three POSIX-only tests were skipped on Windows.
 - Hosted CI run 51233252294: success, six of six jobs passed after the Windows hash-path correction.
 - Hosted CI run 51233504860: success, six of six jobs passed with actions/checkout@v7 and actions/setup-python@v7.
 - Each job passed package installation, Ruff linting, 58 automated tests, and Python compilation.
@@ -45,7 +54,7 @@
 
 ## Decisions
 
-- Package version: 1.2.1. Report schema: 1.2.
+- Main branch package version: 1.2.1. FACET 1.3.0 GraphML candidate: `feat/graphml-export`. Report schema remains 1.2.
 - The source inventory digest identifies the exact CSV bytes parsed by the application, not a subsequent file read.
 - Evidence stays outside Git. FACET does not transmit artifacts or reports.
 - The report digest does not establish a trusted timestamp, acquisition provenance, or collector identity.

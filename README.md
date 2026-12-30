@@ -1,6 +1,6 @@
 # FACET - Forensic Correlation and Evidence Intelligence Network
 
-FACET 1.2.1 is a local command-line tool for validating structured evidence inventories, optionally verifying source-artifact SHA-256 digests, and producing case-scoped correlation graphs. It uses Python 3.11+ and the standard library. No database, cloud service, API key, or runtime dependency is required.
+FACET 1.3.0 is a local command-line tool for validating structured evidence inventories, optionally verifying source-artifact SHA-256 digests, and producing case-scoped correlation graphs. It uses Python 3.11+ and the standard library. No database, cloud service, API key, or runtime dependency is required.
 
 > **Forensic limitation:** A correlation is an investigative lead, not proof of identity, intent, causation, authenticity, or guilt. Preserve original evidence and independently validate findings before operational or legal use.
 
@@ -15,6 +15,7 @@ FACET 1.2.1 is a local command-line tool for validating structured evidence inve
 - Standalone hashing rejects symbolic links and special files, and streams regular files through checked descriptors.
 - Artifact path confinement, no-follow file opens on POSIX, symbolic-link traversal rejection, and streaming hashing.
 - Report provenance with the exact parsed inventory byte-snapshot SHA-256, engine version, normalization policy, correlation method, and score threshold.
+- Deterministic GraphML export for validated FACET 1.2 JSON evidence reports, with evidence attributes, case-scoped correlation edges, and XML-safe serialization.
 - Conservative matching rules that preserve case where source-system semantics may be case-sensitive.
 - Atomic, versioned JSON output suitable for downstream graph tooling.
 - Local-only operation with no external network calls.
@@ -65,6 +66,12 @@ Generate a JSON evidence graph:
 python -m facet analyze --input examples/sample_evidence.csv --output reports/sample-report.json
 ~~~
 
+Export the report as a GraphML graph for compatible graph-analysis tools:
+
+~~~bash
+python -m facet export --input reports/sample-report.json --output reports/sample-report.graphml
+~~~
+
 Require a minimum correlation score:
 
 ~~~bash
@@ -113,6 +120,7 @@ Each row represents one evidence item and one observable. Evidence IDs must be u
 | facet validate --input FILE | Validate inventory structure and fields. |
 | facet validate --input FILE --verify-artifacts | Also verify every referenced artifact digest. |
 | facet analyze --input FILE --output FILE | Generate the evidence graph JSON report. |
+| facet export --input REPORT --output FILE | Validate a FACET JSON report and export a GraphML graph. |
 | facet analyze ... --min-score 0.75 | Filter edges below the heuristic score threshold. |
 | facet hash FILE | Print the file's SHA-256 digest. |
 | facet --version | Print the installed version. |
@@ -135,6 +143,12 @@ The JSON report contains:
 - correlations containing case-scoped evidence pairs, matching observable keys, and heuristic scores.
 
 Reports are written atomically. FACET refuses to overwrite the input CSV.
+
+### GraphML export
+
+`facet export` reads a FACET JSON report with schema version `1.2` and writes a deterministic, undirected GraphML graph. Each evidence record becomes a node; each case-scoped correlation becomes an edge. Node data preserves evidence IDs, case IDs, source, artifact type, observable details, observation time, SHA-256, confidence, and artifact-verification status. Edge data preserves case ID, observable type, normalized observable, heuristic score, and score method. Node and edge IDs are stable within the exported report; the original evidence IDs remain available as node data.
+
+The exporter uses only the Python standard library. It rejects symbolic-link and non-regular report inputs, reports larger than 100 MiB, duplicate JSON keys, unsupported schemas, invalid digests or scores, missing edge endpoints, cross-case correlations, and characters forbidden by XML 1.0. The output is written atomically and may not overwrite the source report. GraphML retains evidence identifiers and observable values, so protect exported files with the same access controls as the source report. Exported correlations remain investigative leads, not forensic conclusions.
 
 ## Tests and quality checks
 
